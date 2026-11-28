@@ -1,70 +1,60 @@
-# ERA: Evolution — Ciclo 17 · Primeira Consolidação
+# ERA: Evolution — Ciclo 18 · Gameplay 2.0 (piloto)
 
-As **dez eras** continuam jogáveis. Este ciclo corrige a colisão e o alcance dos projéteis em FPS baixo, reduz o custo do HUD e do terreno estático e melhora a posição do título da transição.
+Projeto isométrico em Phaser 3.90 / JavaScript / Vite, com dez eras já jogáveis.
 
-- **F4:** mostra FPS, criaturas, projéteis e total de acertos/tiros disparados.
-- **F3:** rotas dos inimigos (apenas enquanto ativado).
-- Veja `docs/CONSOLIDACAO-CICLO17.md` para diagnóstico e roteiro de teste.
+**Importante:** a campanha principal permanece com as regras do Ciclo 17. O Ciclo 18 é uma experiência experimental, disponível no botão **EXPERIMENTAR GAMEPLAY 2.0** do menu ou em `?testeCiclo18=1`. O piloto altera apenas o **Cretáceo** e continua normalmente para o Pleistoceno após o chefe, voltando às regras estáveis.
 
-# ERA: Evolution — Ciclo 17 · Era da Extinção
+## O que testar
 
-Jogo roguelike de sobrevivência 2.5D em **Phaser 3.90**, com dez eras jogáveis, progressão contínua e reinício integral após a derrota.
+- **Sub-era I — Floresta Primordial (0–29 eliminações):** jogo básico e nova habilidade ativa.
+- **Sub-era II — Território dos Caçadores (30–69):** atiradores anunciam e disparam projéteis azuis, guardiões usam carapaças douradas com períodos de vulnerabilidade. As habilidades especiais quebram a defesa temporária.
+- **Sub-era III — Eclipse Vulcânico (70–99):** acrescenta áreas vulcânicas com aviso prévio e dano evitável. O chefe continua a aparecer após 100 eliminações.
 
-## Capítulos
+A navegação A*, os desbloqueios de armas, os upgrades por fragmentos e a progressão posterior pelas outras nove eras são preservados.
 
-1. Cretáceo — mundo primordial, dinossauros e Tricerátops Ancestral
-2. Pré-História — Era do Gelo e Mamute Ancestral
-3. Civilizações Antigas — templos, ruínas, Guardião da Esfinge
-4. Medieval — fortaleza, gárgulas, Gárgula Coroada
-5. Renascimento — jardins, autômatos, Autômato Magno
-6. **Revolução Industrial** — chão de fábrica, caldeiras e engrenagens, rato de ferro, autômato fabril e besouro a vapor; chefe **Titã a Vapor** (jato de vapor, explosão da caldeira e chuva de escória)
-7. **Contemporânea** — cidade, barreiras urbanas e veículos, cão mecânico, sentinela urbano e drone de vigilância; chefe **Colosso Blindado** (investida blindada, varredura de sinal e zonas de alerta)
-8. **Digital** — circuitos, servidores e barreiras eletrônicas, bug de código, firewall vivo e espectro digital; chefe **Núcleo Corrompido** (grade de dados, pulso corrompido e tempestade de pacotes)
+### Controles
 
-**Era 09 — Espacial** e **Era 10 — Extinção** são jogáveis.
-
-9. **Espacial** — posto lunar, domos científicos e antenas; rover corrompido, sentinela astral e raia nebulosa; chefe **Sentinela Orbital**.
-10. **Extinção** — Terra pós-colapso com fissuras, ruínas e máquinas quebradas; rastejante de cinzas, espectro de fenda e guardião de obsidiana; chefe final **Coração da Extinção**, com fissuras, chuva de cinzas persistente, leque de entropia e onda do vazio.
-
-## Mecânicas principais
-
-- Cada era exige **100 eliminações** para enfrentar o chefe.
-- Eliminações por era recomeçam em zero; vida restante, melhorias, armas, fragmentos e total de eliminações passam à era seguinte. A transição após a Era 02 e seguintes recupera até dois pontos de vida.
-- A cada 10 eliminações, aparece uma relíquia de evolução de arma. Cada 10 fragmentos oferece três melhorias diferentes.
-- Projéteis automáticos em 360°; cinco armas com comportamentos próprios e alternância por Q/E ou teclas 1–5.
-- Inimigos têm três pontos de vida. O desafio cresce pelo número, velocidade e agressividade das criaturas, com limites para controlar a população do mapa.
-- Chefes das Eras VI–X possuem **três fases**, ataques sinalizados e espaços de esquiva. A fase final pode convocar apoio.
-- Dificuldade e fluidez das Eras 01 e 04 continuarão sendo aperfeiçoadas em ciclos futuros, depois da expansão de conteúdo.
-
-## Comandos
-
-| Comando | Ação |
+| Tecla | Ação |
 | --- | --- |
-| WASD ou setas | Caminhar em oito direções |
-| Espaço | Esquiva manual (com recarga) |
-| Q / E ou 1–5 | Alternar ou selecionar arma |
-| ESC | Pausar / retomar |
-| F3 | Exibir navegação das criaturas |
-| F4 | Exibir FPS, criaturas e projéteis |
-| R | Reiniciar após game over |
+| WASD / setas | Mover |
+| Espaço | Esquivar |
+| **F** | Ativar habilidade da arma (somente no piloto) |
+| Q / E | Alternar arma |
+| 1–5 | Seleção direta |
+| F3 | Visualizar rotas |
+| F4 | Dados de desempenho |
+| Esc | Pausar |
 
-## Testes diretos no site
+Habilidades: Artefato Verde — **Onda de Contenção** (afastamento); Gêmeos de Quartzo — **Salva de Quartzo** (quatro projéteis); Lança Solar — **Perfuração Solar**; Leque Prismático — **Tempestade Prismática** (360°); Orbe de Âmbar — **Explosão de Âmbar**. Cada arma possui recarga e existe uma trava geral curta para evitar alternância abusiva.
 
-- `?testeEra=6` / `?testeChefe=6`: Revolução Industrial
-- `?testeEra=7` / `?testeChefe=7`: Contemporânea
-- `?testeEra=8` / `?testeChefe=8`: Digital
-- `?testeEra=9` / `?testeChefe=9`: Espacial
-- `?testeEra=10` / `?testeChefe=10`: Extinção; vencer o chefe abre a vitória definitiva, sem era posterior
+### Atalhos de validação
 
-Os parâmetros de teste criam **partidas novas de depuração**, sem progressão permanente.
+- Campanha original: `/era-evolution/`
+- Piloto completo: `/era-evolution/?testeCiclo18=1`
+- Segunda sub-era: `/era-evolution/?testeCiclo18=1&testeSubEra=2`
+- Terceira sub-era: `/era-evolution/?testeCiclo18=1&testeSubEra=3`
+
+Os dois últimos acessos são atalhos de teste: começam com 30 ou 70 eliminações, respectivamente, e com algumas armas desbloqueadas. Não representam uma partida legítima para rankings.
 
 ## Desenvolvimento
 
-```bash
+```sh
 npm install
 npm test
-npm run dev
 npm run build
+npm run dev
 ```
 
-`npm run export:web` gera uma página HTML independente que carrega Phaser via CDN (necessita de internet). O site hospedado no GitHub Pages usa a compilação Vite gerada pelo workflow `.github/workflows/deploy.yml`.
+`npm run export:web` gera HTML independente com Phaser carregado por CDN. O GitHub Actions executa testes e build e publica no GitHub Pages.
+
+## Critérios de aceitação
+
+1. Campanha normal continua a iniciar na Era 01 sem habilidades novas.
+2. Piloto inicia sem erros e exibe HUD da sub-era e da habilidade F.
+3. Transições ocorrem em 30 e 70 eliminações, mantendo chefe em 100.
+4. Atiradores possuem aviso e projéteis evitáveis. Escudos possuem janela de vulnerabilidade, sem imunidade permanente.
+5. As cinco habilidades especiais produzem efeitos distintos e respeitam a recarga.
+6. Obstáculos continuam físicos, tiro e ataques não se tornam teleguiados indevidamente.
+7. A partida segue para Era 02 ao derrotar o chefe; regras experimentais não vazam para as demais eras.
+
+**Limites do piloto:** ainda não substitui as três áreas por mapas totalmente independentes, não inclui sprites comerciais definitivos nem muda a campanha principal. A validação final da sensação de jogo depende de testes interativos.

@@ -1,5 +1,6 @@
 import { creatureTexture, creaturesList } from '../art/CharacterArt.js';
 import { behaviorForCreature } from '../systems/DifficultySystem.js';
+import { tacticalRole, guardingAt } from '../systems/TacticalEnemySystem.js';
 import { PLEISTOCENE_SPECIES,pleistoceneCreatureTexture } from '../art/PleistoceneArt.js';
 import {CIVILIZATION_SPECIES,civilizationCreatureTexture} from '../art/CivilizationArt.js';
 import {MODERN_SPECIES,modernCreatureTexture} from '../art/ModernArt.js';
@@ -20,6 +21,8 @@ export class Creature {
     this.stallCount=0;this.detourSide=id%2===0?1:-1;
     this.forcedWaypoint=null;this.forcedUntil=0;
     this.frame=0;this.animTime=0;this.toLeft=false;
+    this.tacticalRole=null;this.stunnedUntil=0;this.nextRangedAt=(scene.time.now||0)+1800+(id%5)*370;
+    this.tacticalMarker=null;
     this.shadow=scene.add.ellipse(x,y+10,41,13,0x0a1711,.36).setDepth(y+180);
     this.sprite=scene.add.image(x,y,this.texture(false,0)).setOrigin(.5,.81).setScale(.79).setDepth(y+200);
     // A vida é indicada apenas depois de sofrer dano, mantendo a tela limpa.
@@ -30,10 +33,25 @@ export class Creature {
     }
   }
 
+  enablePilotRole(phase){
+    if(this.isBoss)return;
+    this.tacticalRole=tacticalRole(this.id,phase);
+    if(this.tacticalMarker?.active)this.tacticalMarker.destroy();
+    this.tacticalMarker=null;
+    if(this.tacticalRole!=='perseguidor'){
+      const color=this.tacticalRole==='guardiao'?0xf2c67f:0x91dcfc;
+      this.tacticalMarker=this.scene.add.circle(this.x,this.y-43,9,color,.2)
+        .setStrokeStyle(2,color,.88).setDepth(this.y+320);
+    }
+  }
   texture(flip,frame){return MODERN_SPECIES[this.era]?modernCreatureTexture(this.era,this.species,flip,frame):CIVILIZATION_SPECIES[this.era]?civilizationCreatureTexture(this.era,this.species,flip,frame):this.era==='pleistoceno'?pleistoceneCreatureTexture(this.species,flip,frame):creatureTexture(this.species,flip,frame);}
   update(delta,target,nav,creatures) {
     if(!this.alive)return;
     const dt=Math.min(delta,40)/1000;
+    if(this.scene.time.now<this.stunnedUntil){
+      if(this.tacticalMarker?.active)this.tacticalMarker.setPosition(this.x,this.y-43);
+      return;
+    }
     // Check movement over a full second, not a single frame: wall sliding and
     // oscillation used to be wrongly counted as forward progress.
     if(this.scene.time.now-this.sampleAt>900){
@@ -47,9 +65,12 @@ export class Creature {
     }
     const distance=Math.hypot(target.x-this.x,target.y-this.y);
     if(distance>29){
-      let waypoint={x:target.x,y:target.y};
+      // Atiradores mantêm distância para que movimentação e esquiva tenham valor.
+      const holdRange=this.tacticalRole==='atirador' && distance<225 &&
+        nav.lineClear(this.x,this.y,target.x,target.y);
+      let waypoint=holdRange?{x:this.x,y:this.y}:{x:target.x,y:target.y};
       if(this.forcedWaypoint && this.scene.time.now>=this.forcedUntil) this.forcedWaypoint=null;
-      if(!nav.lineClear(this.x,this.y,target.x,target.y)){
+      if(!holdRange && !nav.lineClear(this.x,this.y,target.x,target.y)){
         const goalMoved=Math.hypot(target.x-this.lastGoal.x,target.y-this.lastGoal.y)>44;
         if(!this.path.length||this.pathIndex>=this.path.length||
            (this.scene.time.now>=this.repathAt&&goalMoved)||this.stuckMs>450){
@@ -87,6 +108,11 @@ export class Creature {
     this.sprite.setPosition(this.x,this.y).setDepth(this.y+200);
     this.shadow.setPosition(this.x,this.y+10).setDepth(this.y+180);
     this.lifeDots.forEach((dot,i)=>dot.setPosition(this.x-10+i*10,this.y-49).setDepth(this.y+310));
+    if(this.tacticalMarker?.active){
+      const guarded=this.tacticalRole==='guardiao'&&guardingAt(this.scene.time.now,this.id);
+      this.tacticalMarker.setPosition(this.x,this.y-45).setDepth(this.y+315)
+        .setVisible(this.tacticalRole!=='guardiao'||guarded).setAlpha(guarded?.96:.65);
+    }
   }
   moveToward(waypoint,dt,delta,nav,creatures,flank=0,speedBoost=1) {
     let dx=waypoint.x-this.x,dy=waypoint.y-this.y;
@@ -135,6 +161,8 @@ export class Creature {
     if(!this.alive)return;
     this.alive=false;
     this.scene.tweens.add({targets:this.sprite,alpha:0,scale:.3,duration:180,onComplete:()=>this.sprite.destroy()});
-    this.lifeDots.forEach(dot=>dot.destroy());this.shadow.destroy();
+    this.lifeDots.forEach(dot=>dot.destroy());
+    if(this.tacticalMarker?.active)this.tacticalMarker.destroy();
+    this.shadow.destroy();
   }
 }

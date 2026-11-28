@@ -27,7 +27,12 @@ export class MenuScene extends Phaser.Scene {
     start.on('pointerover',()=>start.setStyle({backgroundColor:'#ffe1a4'}));
     start.on('pointerout',()=>start.setStyle({backgroundColor:'#e6ce93'}));
     start.on('pointerdown',()=>this.scene.start('GameScene'));
-    this.add.text(w/2,h*.88,'WASD / SETAS: MOVER  •  ESPAÇO: ESQUIVA  •  Q/E: ARMAS  •  1–5: EQUIPAR  •  ESC: PAUSAR',{fontFamily:'Arial',fontSize:'12px',color:'#94b4a1'}).setOrigin(.5);
+    const pilot=this.add.text(w/2,h*.805,'EXPERIMENTAR GAMEPLAY 2.0  ·  CRETÁCEO',{fontFamily:'Arial',fontSize:`${Math.min(15,Math.max(11,w*.016))}px`,fontStyle:'bold',color:'#baf7d2',backgroundColor:'#1b4940',padding:{x:17,y:11}})
+      .setOrigin(.5).setInteractive({useHandCursor:true});
+    pilot.on('pointerover',()=>pilot.setStyle({backgroundColor:'#256659'}));
+    pilot.on('pointerout',()=>pilot.setStyle({backgroundColor:'#1b4940'}));
+    pilot.on('pointerdown',()=>this.scene.start('GameScene',{pilot:true,eraIndex:0}));
+    this.add.text(w/2,h*.91,'WASD / SETAS: MOVER  •  ESPAÇO: ESQUIVA  •  F: HABILIDADE NO PILOTO  •  Q/E: ARMAS  •  ESC: PAUSAR',{fontFamily:'Arial',fontSize:'12px',color:'#94b4a1'}).setOrigin(.5);
     this.scale.on('resize',()=>this.scene.restart());
   }
 }

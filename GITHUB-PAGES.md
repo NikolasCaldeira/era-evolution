@@ -1,11 +1,9 @@
-# GitHub Pages — Ciclo 16
+# Publicação no GitHub Pages — Ciclo 18
 
-O workflow publica automaticamente `dist/` após `npm test` e `npm run build` na branch `main`.
+O workflow `.github/workflows/deploy.yml` publica a versão de produção a cada push em `main` após os testes e `vite build`.
 
-**Jogo:** https://nikolascaldeira.github.io/era-evolution/
+URL: https://nikolascaldeira.github.io/era-evolution/
 
-**Era 09:** https://nikolascaldeira.github.io/era-evolution/?testeEra=9
+O **Gameplay 2.0** é opt-in: clique no botão do menu ou abra `?testeCiclo18=1`. Para testar rapidamente as sub-eras use `&testeSubEra=2` ou `&testeSubEra=3`.
 
-**Chefe 09:** https://nikolascaldeira.github.io/era-evolution/?testeChefe=9
-
-A Era da Extinção (10) ainda não é jogável.
+Campanha principal permanece no modo estável. Não publicar recordes do piloto como pontuação oficial.

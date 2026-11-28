@@ -38,6 +38,9 @@ import {DASH,DashState,threatForEra,threatHits} from '../systems/ActiveCombatSys
 import { advanceShot, projectileHitsCreature, splashHitsCreature, getAimPoint } from '../systems/ProjectilePhysics.js';
 import {cacheTerrainGraphics} from '../systems/StaticTerrainCache.js';
 import {setChangedText,setChangedColor,setChangedFontSize} from '../systems/HudCache.js';
+import { subEraForKills,shouldLaunchVolcanicWarning,volcanicWarningPoint,progressWithinSubEra } from '../systems/SubEraSystem.js';
+import { ActiveWeaponSkillState,WEAPON_SKILLS,closestTarget,radialAngles,inActiveRadius } from '../systems/ActiveWeaponSkillSystem.js';
+import { canDamageTactical,rangedCanShoot,makeEnemyBolt,enemyBoltStep } from '../systems/TacticalEnemySystem.js';
 
 export class GameScene extends Phaser.Scene {
   constructor() { super('GameScene'); }
@@ -49,6 +52,8 @@ export class GameScene extends Phaser.Scene {
     this.eraIndex=Number.isInteger(data.eraIndex)?Math.max(0,Math.min(ERAS.length-1,data.eraIndex)):debugIndex;
     this.era=eraAt(this.eraIndex);
     this.carryProgress=data.progress||null;
+    // O Gameplay 2.0 é um piloto opt-in exclusivo do Cretáceo.
+    this.pilot=this.eraIndex===0&&Boolean(data.pilot||params.get('testeCiclo18')==='1');
   }
 
   getDifficulty(){return difficultyForEra(this.kills,this.eraIndex);}
@@ -89,6 +94,7 @@ export class GameScene extends Phaser.Scene {
 
     this.keys=this.input.keyboard.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT,ESC,F3,F4,SPACE');
     this.input.keyboard.addCapture('SPACE');
+    this.input.keyboard.addCapture('F');
     this.onWeaponKey=(event)=>{
       if(event.repeat||this.ended||this.upgrading||!this.scene.isActive())return;
       const previous=this.weapons.active;
@@ -129,8 +135,15 @@ export class GameScene extends Phaser.Scene {
     this.input.keyboard.on('keydown-ESC',this.onPauseKey);
     this.onDashKey=event=>{if(!event.repeat)this.activateDash();};
     this.input.keyboard.on('keydown-SPACE',this.onDashKey);
+    this.onSkillKey=event=>{if(!event.repeat && this.pilot)this.activateWeaponSkill();};
+    this.input.keyboard.on('keydown-F',this.onSkillKey);
 
     this.creatures=[];
+    this.subEra=subEraForKills(0);
+    this.skillState=new ActiveWeaponSkillState();
+    this.enemyWarnings=[];this.enemyBolts=[];this.volcanicWarnings=[];
+    this.pilotDecoration=[];this.nextVolcanoAt=this.time.now+5100;
+    this.pilotStageChangeCount=0;
     this.boss=null;
     this.bossActive=false;
     this.fragments=[];
@@ -170,7 +183,8 @@ export class GameScene extends Phaser.Scene {
     }
     this.createHud();
     this.createBossHud();
-    this.showMessage(`${this.era.name} · ${this.era.subtitle}`);
+    if(this.pilot)this.applyPilotStage(this.subEra,false);
+    this.showMessage(this.pilot?'GAMEPLAY 2.0 · Piloto do Cretáceo\nF: habilidade especial · ESPAÇO: esquiva':`${this.era.name} · ${this.era.subtitle}`);
     if(this.eraIndex>=1)this.cameras.main.fadeIn(900,17,39,50);
     this.onResize=size=>{
       this.cameras.main.setZoom(this.getZoom(size.width));
@@ -186,6 +200,8 @@ export class GameScene extends Phaser.Scene {
       this.input.keyboard.off('keydown-F4',this.onPerformanceKey);
       this.input.keyboard.off('keydown-ESC',this.onPauseKey);
       this.input.keyboard.off('keydown-SPACE',this.onDashKey);
+      this.input.keyboard.off('keydown-F',this.onSkillKey);
+      this.clearPilotObjects();
       this.clearThreats();
       if(this.terrainCacheImage?.active)this.terrainCacheImage.destroy();
       if(this.terrainCacheKey&&this.textures.exists(this.terrainCacheKey))this.textures.remove(this.terrainCacheKey);
@@ -201,6 +217,16 @@ export class GameScene extends Phaser.Scene {
       this.weapons.select('orbe');this.power=5+this.eraIndex;this.level=11+this.eraIndex;
       this.upgrades.levels.velocidade=1;
       this.player.speed+=26;
+    }
+    // Atalhos de desenvolvimento exclusivos do piloto; nunca alteram a campanha principal.
+    const testSubEra=Number(params.get('testeSubEra'));
+    if(this.pilot && !testBoss && [2,3].includes(testSubEra)){
+      this.kills=testSubEra===2?30:70;this.totalKills=this.kills;
+      this.difficulty=this.getDifficulty();
+      for(const milestone of [10,20,30,40]){
+        if(milestone<=this.kills)this.weapons.collect(rewardForEraKills(0,milestone));
+      }
+      this.applyPilotStage(subEraForKills(this.kills),false);
     }
     if(testBoss){
       this.kills=SETTINGS.eraKillGoal;
@@ -220,9 +246,13 @@ export class GameScene extends Phaser.Scene {
   spawnCreature(id){
     const next=chooseSpawnPoint({navigation:this.navigation,projection:this.projection,
       player:this.player,sequence:this.spawnSequence++,minimumDistance:235});
-    if(next)this.creatures.push(new Creature(this,next.x,next.y,id,{
-      era:this.era.id,speedMultiplier:this.difficulty.speedMultiplier,aggression:this.difficulty.aggression
-    }));
+    if(next){
+      const c=new Creature(this,next.x,next.y,id,{
+        era:this.era.id,speedMultiplier:this.difficulty.speedMultiplier,aggression:this.difficulty.aggression
+      });
+      if(this.pilot)c.enablePilotRole(this.subEra);
+      this.creatures.push(c);
+    }
     return Boolean(next);
   }
 
@@ -244,9 +274,9 @@ export class GameScene extends Phaser.Scene {
   }
   createHud(){
     const h=this.hud=this.add.container(0,0).setScrollFactor(0).setDepth(10000);
-    this.hudBack=this.add.rectangle(0,0,390,231,this.era.theme,.94).setOrigin(0).setStrokeStyle(1,0x719579,.68);
+    this.hudBack=this.add.rectangle(0,0,390,this.pilot?279:231,this.era.theme,.94).setOrigin(0).setStrokeStyle(1,0x719579,.68);
     h.add(this.hudBack);
-    h.add(this.add.rectangle(0,0,5,231,this.era.accent).setOrigin(0));
+    h.add(this.add.rectangle(0,0,5,this.pilot?279:231,this.era.accent).setOrigin(0));
     this.eraTitle=this.add.text(17,12,`ERA ${String(this.era.number).padStart(2,'0')}  |  ${this.era.name}`,{fontFamily:'Georgia,serif',fontSize:'17px',fontStyle:'bold',color:'#'+this.era.accent.toString(16).padStart(6,'0')});
     this.eraSubtitle=this.add.text(17,38,this.era.subtitle,{fontFamily:'Arial',fontSize:'10px',color:'#9ec5a9',letterSpacing:1});
     h.add([this.eraTitle,this.eraSubtitle]);
@@ -264,8 +294,13 @@ export class GameScene extends Phaser.Scene {
     h.add(this.threatText);
     this.dodgeText=this.add.text(17,183,'ESPAÇO: esquiva · pronto',{fontFamily:'Arial',fontSize:'10px',color:'#9acfd6'});
     h.add(this.dodgeText);
-    this.eraTrack=this.add.rectangle(17,215,352,5,0x314739).setOrigin(0);
-    this.eraFill=this.add.rectangle(17,215,0,5,0xe2c17a).setOrigin(0);
+    if(this.pilot){
+      this.subEraText=this.add.text(17,204,'SUB-ERA I · FLORESTA PRIMORDIAL',{fontFamily:'Arial',fontSize:'10px',fontStyle:'bold',color:'#d9d9b3'});
+      this.skillText=this.add.text(17,223,'F · Habilidade especial',{fontFamily:'Arial',fontSize:'10px',color:'#a8ddd6'});
+      h.add([this.subEraText,this.skillText]);
+    }
+    this.eraTrack=this.add.rectangle(17,this.pilot?261:215,352,5,0x314739).setOrigin(0);
+    this.eraFill=this.add.rectangle(17,this.pilot?261:215,0,5,0xe2c17a).setOrigin(0);
     h.add([this.eraTrack,this.eraFill]);
     this.layoutHud();
   }
@@ -273,7 +308,7 @@ export class GameScene extends Phaser.Scene {
     if(!this.hud)return;
     const width=Math.min(390,Math.max(275,this.scale.width-32));
     const track=width-34;
-    this.hudBack.setSize(width,231).setDisplaySize(width,231);
+    this.hudBack.setSize(width,this.pilot?279:231).setDisplaySize(width,this.pilot?279:231);
     this.healthTrack.setDisplaySize(track,8);
     this.eraTrack.setDisplaySize(track,4);
     this.hudWidth=width;
@@ -330,6 +365,15 @@ export class GameScene extends Phaser.Scene {
     setChangedFontSize(this.inventoryText,compact?9:10);
     setChangedFontSize(this.threatText,compact?9:10);
     setChangedFontSize(this.dodgeText,compact?8:10);
+    if(this.pilot){
+      const cooldown=this.skillState.remaining(this.weapons.active,this.time.now);
+      setChangedText(this.subEraText,`SUB-ERA ${this.subEra.number}/3 · ${this.subEra.title}`);
+      setChangedColor(this.subEraText,'#'+this.subEra.accent.toString(16).padStart(6,'0'));
+      setChangedText(this.skillText,cooldown>0?`F: ${WEAPON_SKILLS[this.weapons.active].name} · ${(cooldown/1000).toFixed(1)} s`:
+        `F: ${WEAPON_SKILLS[this.weapons.active].name} · PRONTO`);
+      setChangedFontSize(this.subEraText,compact?9:10);
+      setChangedFontSize(this.skillText,compact?9:10);
+    }
   }
   showMessage(message){
     if(this.message?.active)this.message.destroy();
@@ -373,6 +417,7 @@ export class GameScene extends Phaser.Scene {
     this.playerIdleMs=moved?0:this.playerIdleMs+delta;
     this.weaponAura.setPosition(this.player.x+20,this.player.y-20).setDepth(this.player.y+340).setFillStyle(this.weapons.current.color,.95);
     this.creatures.forEach(c=>c.update(delta,this.player,this.navigation,this.creatures));
+    if(this.pilot){this.updateRangedEnemies(delta);this.updateVolcanicWarnings();this.updateEnemyBolts(delta);}
     this.checkPlayerContact();
     this.updateAreaThreats(delta);
     if(this.ended)return;
@@ -391,6 +436,158 @@ export class GameScene extends Phaser.Scene {
     }
     this.updateHud();
     this.updateBossHud();
+  }
+  /** Atualiza a experiência-piloto sem tocar no terreno nem no estado das demais eras. */
+  applyPilotStage(phase,announce=true){
+    if(!this.pilot)return;
+    this.subEra=phase;
+    this.pilotStageChangeCount++;
+    for(const c of this.creatures)if(c.alive&&!c.isBoss)c.enablePilotRole(phase);
+    for(const obj of this.pilotDecoration)if(obj.active)obj.destroy();
+    this.pilotDecoration=[];
+    // Elementos ambientais visuais do mesmo mapa, sem criar obstáculos de colisão invisíveis.
+    if(phase.number>1){
+      const places=phase.number===2?[[7,6],[25,6],[9,21],[25,19]]:[[7,6],[25,6],[9,21],[25,19],[17,5],[16,24]];
+      for(const [x,y] of places){
+        const p=this.projection.toScreen(x,y);
+        const deco=this.add.circle(p.x,p.y,phase.number===2?17:23,phase.accent,.15)
+          .setStrokeStyle(2,phase.accent,.58).setDepth(p.y+18);
+        this.pilotDecoration.push(deco);
+      }
+    }
+    if(announce){
+      this.makeImpact(this.player.x,this.player.y-20,phase.accent,43);
+      this.showMessage(`SUB-ERA ${phase.number}/3 · ${phase.title}\n${phase.subtitle}`);
+    }
+    this.updateHud();
+  }
+  clearPilotThreats(){
+    for(const warning of this.enemyWarnings)if(warning.line?.active)warning.line.destroy();
+    for(const projectile of this.enemyBolts)if(projectile.sprite?.active)projectile.sprite.destroy();
+    for(const hazard of this.volcanicWarnings)if(hazard.ring?.active)hazard.ring.destroy();
+    this.enemyWarnings=[];this.enemyBolts=[];this.volcanicWarnings=[];
+  }
+  clearPilotObjects(){
+    this.clearPilotThreats();
+    for(const obj of this.pilotDecoration||[])if(obj.active)obj.destroy();
+    this.pilotDecoration=[];
+  }
+  updateRangedEnemies(){
+    if(this.bossActive||!this.subEra.hasRanged)return;
+    const now=this.time.now;
+    for(const c of this.creatures){
+      if(!c.alive||c.tacticalRole!=='atirador'||now<(c.nextRangedAt||0)||now<(c.stunnedUntil||0))continue;
+      const distance=Math.hypot(this.player.x-c.x,this.player.y-c.y);
+      if(!rangedCanShoot({role:c.tacticalRole,distance,clear:this.navigation.lineClear(c.x,c.y,this.player.x,this.player.y),now,nextShot:c.nextRangedAt,phase:this.subEra}))continue;
+      c.nextRangedAt=now+4200+(c.id%4)*380;
+      const target={x:this.player.x,y:this.player.y-18};
+      const x=c.x,y=c.y-28;
+      const line=this.add.graphics().setDepth(Math.max(c.y,this.player.y)+280);
+      line.lineStyle(2,0x91dffc,.65).lineBetween(x,y,target.x,target.y);
+      this.enemyWarnings.push({source:c,from:{x,y},target,fireAt:now+880,line});
+    }
+    this.enemyWarnings=this.enemyWarnings.filter(w=>{
+      if(now<w.fireAt)return true;
+      if(w.line.active)w.line.destroy();
+      if(w.source.alive&&!this.ended){
+        const bullet=makeEnemyBolt({from:w.from,target:w.target,speed:275});
+        bullet.sprite=this.add.circle(bullet.x,bullet.y,7,0x7bd9fd,.88).setStrokeStyle(2,0xd8f6ff)
+          .setDepth(bullet.y+340);
+        this.enemyBolts.push(bullet);
+      }
+      return false;
+    });
+  }
+  updateEnemyBolts(delta){
+    if(!this.enemyBolts.length)return;
+    this.enemyBolts=this.enemyBolts.filter(b=>{
+      const before={x:b.x,y:b.y};
+      const moved=enemyBoltStep(b,delta);
+      const dist=Math.hypot(moved.x-before.x,moved.y-before.y);
+      b.traveled+=dist;b.x=moved.x;b.y=moved.y;
+      const playerAim={x:this.player.x,y:this.player.y-18};
+      const segment=Math.max(1,Math.ceil(dist/10));
+      let contact=false;
+      for(let i=0;i<=segment;i++){
+        const t=i/segment;
+        if(Math.hypot(before.x+(moved.x-before.x)*t-playerAim.x,before.y+(moved.y-before.y)*t-playerAim.y)<22){contact=true;break;}
+      }
+      const remove=contact||b.traveled>b.range+25||!this.navigation.isOpen(b.x,b.y+18);
+      if(contact)this.damagePlayer({x:b.x,y:b.y},1);
+      if(remove){b.sprite.destroy();return false;}
+      b.sprite.setPosition(b.x,b.y).setDepth(b.y+340);
+      return true;
+    });
+  }
+  updateVolcanicWarnings(){
+    if(!this.subEra.hazards||this.bossActive)return;
+    const now=this.time.now;
+    if(shouldLaunchVolcanicWarning({phase:this.subEra,now,nextAt:this.nextVolcanoAt,alive:this.volcanicWarnings.length})){
+      const point=volcanicWarningPoint(this.player,this.pilotStageChangeCount+Math.floor(now/1000),
+        (x,y)=>this.navigation.isOpen(x,y)&&this.navigation.lineClear(this.player.x,this.player.y,x,y));
+      if(point){
+        const ring=this.add.circle(point.x,point.y,44,0xff825e,.13)
+          .setStrokeStyle(3,0xffbb7e,.9).setDepth(point.y+70);
+        this.volcanicWarnings.push({...point,ring,fireAt:now+1550});
+      }
+      this.nextVolcanoAt=now+6200;
+    }
+    this.volcanicWarnings=this.volcanicWarnings.filter(h=>{
+      if(now<h.fireAt){h.ring.setAlpha(.45+.45*(1-(h.fireAt-now)/1550));return true;}
+      if(h.ring.active)h.ring.destroy();
+      this.makeImpact(h.x,h.y,0xf98a66,28);
+      if(Math.hypot(h.x-this.player.x,h.y-this.player.y)<39){
+        this.damagePlayer(h,1);
+        this.applyCombatSlow(.72,1100,'CINZAS QUENTES');
+      }
+      return false;
+    });
+  }
+  activateWeaponSkill(){
+    if(!this.pilot||this.ended||this.upgrading||!this.scene.isActive()||this.frost.phase(this.time.now)==='stun')return false;
+    const id=this.weapons.active,now=this.time.now;
+    if(!this.skillState.use(id,now))return false;
+    const origin={x:this.player.x,y:this.player.y-18};
+    const skill=WEAPON_SKILLS[id];
+    this.showMessage(`HABILIDADE: ${skill.name}`);
+    const strike=(c,damage,radius)=>{
+      if(!c.alive||!inActiveRadius(origin,c,radius)||!this.navigation.lineClear(this.player.x,this.player.y,c.x,c.y))return;
+      this.damageCreature(c,damage,WEAPONS[id].color,{special:true});
+      if(!c.alive||c.isBoss)return;
+      const d=Math.hypot(c.x-origin.x,c.y-origin.y)||1;
+      const nx=c.x+(c.x-origin.x)/d*26,ny=c.y+(c.y-origin.y)/d*26;
+      if(this.navigation.isOpen(nx,ny)){c.x=nx;c.y=ny;}
+      c.stunnedUntil=Math.max(c.stunnedUntil||0,now+820);
+    };
+    if(id==='artefato'||id==='orbe'){
+      this.makeImpact(origin.x,origin.y,WEAPONS[id].color,skill.radius/1.9);
+      for(const c of [...this.creatures])strike(c,id==='orbe'?2:1,skill.radius);
+    }else if(id==='leque'){
+      for(const angle of radialAngles(10)){
+        const spec=createSalvo({weaponId:'leque',tier:this.weapons.tier,power:this.power,from:origin,
+          target:{x:origin.x+Math.cos(angle)*130,y:origin.y+Math.sin(angle)*130}})[1];
+        spec.damage+=1;spec.special=true;
+        this.spawnFriendlyProjectile(spec);
+      }
+      this.makeImpact(origin.x,origin.y,WEAPONS[id].color,24);
+    }else{
+      const target=closestTarget(origin,this.creatures,id==='lanca'?480:320);
+      const end=target?{x:target.x,y:target.y-34}:{x:origin.x+this.lastDirection.x*150,y:origin.y+this.lastDirection.y*150};
+      if(id==='lanca'){
+        const spec=createSalvo({weaponId:'lanca',tier:this.weapons.tier,power:this.power,from:origin,target:end})[0];
+        spec.range=355;spec.damage+=1;spec.maxHits=6;spec.special=true;
+        this.spawnFriendlyProjectile(spec);
+      }else{
+        const shots=createSalvo({weaponId:'duplo',tier:this.weapons.tier,power:this.power,from:origin,target:end});
+        for(const spec of shots){spec.damage+=1;spec.special=true;this.spawnFriendlyProjectile(spec);}
+        for(const spec of shots){
+          const angle=spec.angle+(spec.visualIndex===0?-.17:.17);
+          const speed=Math.hypot(spec.vx,spec.vy);
+          this.spawnFriendlyProjectile({...spec,angle,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed});
+        }
+      }
+    }
+    this.updateHud();return true;
   }
   applyFrostTrail(patch){
     if(this.ended||!this.frost.touch(patch.id,this.time.now))return;
@@ -546,22 +743,22 @@ export class GameScene extends Phaser.Scene {
     this.lastAttack=now;
     const shots=createSalvo({weaponId:this.weapons.active,tier:this.weapons.tier,power:this.power,
       from:{x:this.player.x,y:this.player.y-18},target:getAimPoint(target)});
-    for(const spec of shots){
-      // O alcance mostrado e o alcance real devem coincidir mesmo a FPS baixo.
-      const speed=Math.hypot(spec.vx,spec.vy);
-      const effectiveRange=spec.range*this.upgrades.rangeMultiplier;
-      spec.life=(effectiveRange/speed)*1000;
-      spec.remainingDistance=effectiveRange;
-      let bolt;
-      if(spec.type==='lanca')bolt=this.add.rectangle(spec.x,spec.y,29,8,spec.color).setStrokeStyle(2,0xfff7c2).setRotation(spec.angle);
-      else if(spec.type==='orbe')bolt=this.add.circle(spec.x,spec.y,11,spec.color).setStrokeStyle(2,0xffedbd);
-      else if(spec.type==='duplo')bolt=this.add.circle(spec.x,spec.y,6,spec.color).setStrokeStyle(2,0xd9f8ff);
-      else bolt=this.add.star(spec.x,spec.y,4,3,spec.type==='leque'?10:9,spec.color).setStrokeStyle(1.5,0xf8f1ff);
-      bolt.setDepth(spec.y+350);
-      const glow=this.add.circle(spec.x,spec.y,spec.type==='orbe'?21:16,spec.color,.23).setDepth(spec.y+349);
-      this.projectiles.push({...spec,bolt,glow,hitsRemaining:spec.maxHits,hitCreatures:new Set()});
-      this.totalShots++;
-    }
+    for(const spec of shots)this.spawnFriendlyProjectile(spec);
+  }
+  spawnFriendlyProjectile(spec){
+    const speed=Math.hypot(spec.vx,spec.vy)||1;
+    const effectiveRange=spec.range*this.upgrades.rangeMultiplier;
+    spec.life=effectiveRange/speed*1000;
+    spec.remainingDistance=effectiveRange;
+    let bolt;
+    if(spec.type==='lanca')bolt=this.add.rectangle(spec.x,spec.y,29,8,spec.color).setStrokeStyle(2,0xfff7c2).setRotation(spec.angle);
+    else if(spec.type==='orbe')bolt=this.add.circle(spec.x,spec.y,11,spec.color).setStrokeStyle(2,0xffedbd);
+    else if(spec.type==='duplo')bolt=this.add.circle(spec.x,spec.y,6,spec.color).setStrokeStyle(2,0xd9f8ff);
+    else bolt=this.add.star(spec.x,spec.y,4,3,spec.type==='leque'?10:9,spec.color).setStrokeStyle(1.5,0xf8f1ff);
+    bolt.setDepth(spec.y+350);
+    const glow=this.add.circle(spec.x,spec.y,spec.type==='orbe'?21:16,spec.color,.23).setDepth(spec.y+349);
+    this.projectiles.push({...spec,bolt,glow,hitsRemaining:spec.maxHits,hitCreatures:new Set()});
+    this.totalShots++;
   }
   updateProjectiles(delta){
     // Simular toda a duração do frame com pequenas etapas, em vez de mover
@@ -585,11 +782,11 @@ export class GameScene extends Phaser.Scene {
             this.makeImpact(p.x,p.y,p.color,p.splashRadius*.55);
             for(const creature of this.creatures){
               if(creature.alive&&splashHitsCreature(p,creature,p.splashRadius)){
-                this.damageCreature(creature,p.damage,p.color);p.hitCreatures.add(creature);
+                this.damageCreature(creature,p.damage,p.color,{special:Boolean(p.special)});p.hitCreatures.add(creature);
               }
             }
           }else{
-            this.damageCreature(target,p.damage,p.color);p.hitCreatures.add(target);
+            this.damageCreature(target,p.damage,p.color,{special:Boolean(p.special)});p.hitCreatures.add(target);
             this.makeImpact(p.x,p.y,p.color,p.type==='lanca'?18:11);
           }
           p.hitsRemaining--;
@@ -604,8 +801,14 @@ export class GameScene extends Phaser.Scene {
       return true;
     });
   }
-  damageCreature(target,damage,color){
-    if(!target.alive)return;
+  damageCreature(target,damage,color,{special=false}={}){
+    if(!target.alive)return false;
+    if(this.pilot&&!target.isBoss&&!canDamageTactical(target.tacticalRole,this.time.now,target.id,{special,stunned:this.time.now<(target.stunnedUntil||0)})){
+      this.addFloatingNumber(target.x,target.y-62,'BLOQUEIO','#ffe1a6');
+      this.makeImpact(target.x,target.y-39,0xf2c67f,13);
+      return false;
+    }
+    if(special&&!target.isBoss)target.stunnedUntil=Math.max(target.stunnedUntil||0,this.time.now+420);
     this.totalHits++;
     target.damage(damage);
     if(target.isBoss){
@@ -618,6 +821,10 @@ export class GameScene extends Phaser.Scene {
     if(!target.alive){
       if(target.summoned)return; // Apoio do chefe não gera recompensas nem adianta a era.
       this.kills++;this.totalKills++;
+      if(this.pilot){
+        const phase=subEraForKills(this.kills);
+        if(phase.id!==this.subEra.id)this.applyPilotStage(phase,true);
+      }
       const nextDifficulty=this.getDifficulty();
       if(nextDifficulty.stage!==this.difficulty.stage){
         this.difficulty=nextDifficulty;
@@ -642,6 +849,7 @@ export class GameScene extends Phaser.Scene {
     if(this.bossActive||this.ended)return;
     this.bossActive=true;
     this.clearThreats();
+    if(this.pilot)this.clearPilotThreats();
     this.spawnTimer=0;
     // Encontro isolado: os monstros comuns deixam a arena sem pontuar abates.
     for(const c of this.creatures)if(c.alive)c.destroy();

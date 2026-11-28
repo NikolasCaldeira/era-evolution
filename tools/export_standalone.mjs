@@ -12,6 +12,9 @@ const modules=[
   'src/core/ScreenAnchor.js',
   'src/systems/EraSystem.js',
   'src/systems/WeaponSystem.js',
+  'src/systems/SubEraSystem.js',
+  'src/systems/ActiveWeaponSkillSystem.js',
+  'src/systems/TacticalEnemySystem.js',
   'src/systems/UpgradeSystem.js',
   'src/systems/DifficultySystem.js',
   'src/systems/MagnetSystem.js',
@@ -75,7 +78,7 @@ const html=`<!DOCTYPE html>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <meta name="theme-color" content="#102820" />
-  <title>ERA: Evolution | Dez Eras — Ciclo 17</title>
+  <title>ERA: Evolution | Dez Eras — Ciclo 18</title>
   <style>${css}</style>
 </head>
 <body>
@@ -97,5 +100,5 @@ const html=`<!DOCTYPE html>
 const destination=resolve(root,'publicar','index.html');
 mkdirSync(resolve(root,'publicar'),{recursive:true});
 writeFileSync(destination,html,'utf8');
-copyFileSync(destination,resolve(root,'JOGAR-ERA-Evolution-Ciclo17.html'));
+copyFileSync(destination,resolve(root,'JOGAR-ERA-Evolution-Ciclo18.html'));
 console.log(`Exportado ${destination} (${html.length} caracteres)`);
