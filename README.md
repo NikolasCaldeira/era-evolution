@@ -1,60 +1,41 @@
-# ERA: Evolution — Ciclo 18 · Gameplay 2.0 (piloto)
+# ERA: Evolution — Ciclo 19 · Laboratório visual e prova de engine
 
-Projeto isométrico em Phaser 3.90 / JavaScript / Vite, com dez eras já jogáveis.
+Protótipo roguelike isométrico, dez eras completas em Phaser 3.90, JavaScript e Vite, com **Gameplay 2.0 no Cretáceo**.
 
-**Importante:** a campanha principal permanece com as regras do Ciclo 17. O Ciclo 18 é uma experiência experimental, disponível no botão **EXPERIMENTAR GAMEPLAY 2.0** do menu ou em `?testeCiclo18=1`. O piloto altera apenas o **Cretáceo** e continua normalmente para o Pleistoceno após o chefe, voltando às regras estáveis.
+## Novidades: Laboratório Visual
 
-## O que testar
+Sem mudar as mecânicas da campanha original, o menu agora tem **LABORATÓRIO VISUAL · COMPARAR ESTILOS**. No Cretáceo experimental:
 
-- **Sub-era I — Floresta Primordial (0–29 eliminações):** jogo básico e nova habilidade ativa.
-- **Sub-era II — Território dos Caçadores (30–69):** atiradores anunciam e disparam projéteis azuis, guardiões usam carapaças douradas com períodos de vulnerabilidade. As habilidades especiais quebram a defesa temporária.
-- **Sub-era III — Eclipse Vulcânico (70–99):** acrescenta áreas vulcânicas com aviso prévio e dano evitável. O chefe continua a aparecer após 100 eliminações.
+- **V:** alterna durante a mesma partida entre arte atual e pixelização experimental.
+- **F4:** exibe diagnóstico de FPS, criaturas, projéteis e acertos.
+- **WASD / setas:** mover; **Espaço:** esquiva; **F:** habilidade ativa; **Q/E:** arma; **ESC:** pausa.
+- A alternativa pixel usa os mesmos 56 quadros de arte com resolução reduzida e ampliação sem suavização, além de filtro opcional no WebGL. **Não é uma spritesheet final de pixel art manual.**
 
-A navegação A*, os desbloqueios de armas, os upgrades por fragmentos e a progressão posterior pelas outras nove eras são preservados.
+### Links para navegador
 
-### Controles
+- Jogo: https://nikolascaldeira.github.io/era-evolution/
+- Comparação em jogo: https://nikolascaldeira.github.io/era-evolution/?laboratorioVisual=1
+- Painel estático dos sprites reais: https://nikolascaldeira.github.io/era-evolution/laboratorio-arte.html
+- Começar pixelizado: https://nikolascaldeira.github.io/era-evolution/?laboratorioVisual=1&estilo=pixel
+- Gameplay 2.0 anterior: https://nikolascaldeira.github.io/era-evolution/?testeCiclo18=1
 
-| Tecla | Ação |
-| --- | --- |
-| WASD / setas | Mover |
-| Espaço | Esquivar |
-| **F** | Ativar habilidade da arma (somente no piloto) |
-| Q / E | Alternar arma |
-| 1–5 | Seleção direta |
-| F3 | Visualizar rotas |
-| F4 | Dados de desempenho |
-| Esc | Pausar |
+## Prova técnica Godot
 
-Habilidades: Artefato Verde — **Onda de Contenção** (afastamento); Gêmeos de Quartzo — **Salva de Quartzo** (quatro projéteis); Lança Solar — **Perfuração Solar**; Leque Prismático — **Tempestade Prismática** (360°); Orbe de Âmbar — **Explosão de Âmbar**. Cada arma possui recarga e existe uma trava geral curta para evitar alternância abusiva.
+`experiments/godot-isometric-poc/` contém um projeto **independente** com movimento, projeção isométrica, obstáculos e disparo automático. É código experimental, não a migração do ERA: Evolution. O Godot não estava instalado para executar/medir o projeto neste ambiente.
 
-### Atalhos de validação
+A análise e o protocolo de FPS/arte estão em [docs/RELATORIO-CICLO19.md](docs/RELATORIO-CICLO19.md).
 
-- Campanha original: `/era-evolution/`
-- Piloto completo: `/era-evolution/?testeCiclo18=1`
-- Segunda sub-era: `/era-evolution/?testeCiclo18=1&testeSubEra=2`
-- Terceira sub-era: `/era-evolution/?testeCiclo18=1&testeSubEra=3`
+## Desenvolvimento Phaser
 
-Os dois últimos acessos são atalhos de teste: começam com 30 ou 70 eliminações, respectivamente, e com algumas armas desbloqueadas. Não representam uma partida legítima para rankings.
-
-## Desenvolvimento
-
-```sh
+```bash
 npm install
 npm test
-npm run build
 npm run dev
+npm run build
 ```
 
-`npm run export:web` gera HTML independente com Phaser carregado por CDN. O GitHub Actions executa testes e build e publica no GitHub Pages.
+`npm run export:web` gera um HTML independente (`JOGAR-ERA-Evolution-Ciclo19.html`) que carrega Phaser por CDN, requerendo internet. O GitHub Actions faz testes e compilação a cada push em `main` e publica `dist/` no GitHub Pages.
 
-## Critérios de aceitação
+## Próxima etapa
 
-1. Campanha normal continua a iniciar na Era 01 sem habilidades novas.
-2. Piloto inicia sem erros e exibe HUD da sub-era e da habilidade F.
-3. Transições ocorrem em 30 e 70 eliminações, mantendo chefe em 100.
-4. Atiradores possuem aviso e projéteis evitáveis. Escudos possuem janela de vulnerabilidade, sem imunidade permanente.
-5. As cinco habilidades especiais produzem efeitos distintos e respeitam a recarga.
-6. Obstáculos continuam físicos, tiro e ataques não se tornam teleguiados indevidamente.
-7. A partida segue para Era 02 ao derrotar o chefe; regras experimentais não vazam para as demais eras.
-
-**Limites do piloto:** ainda não substitui as três áreas por mapas totalmente independentes, não inclui sprites comerciais definitivos nem muda a campanha principal. A validação final da sensação de jogo depende de testes interativos.
+Validar a direção visual **durante o gameplay**, decidir se vale produzir sprites pixel art originais ou refinar o estilo atual e, em seguida, implementar checkpoint entre eras e três dificuldades.

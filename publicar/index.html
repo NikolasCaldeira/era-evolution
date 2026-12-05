@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <meta name="theme-color" content="#102820" />
-  <title>ERA: Evolution | Dez Eras — Ciclo 18</title>
+  <title>ERA: Evolution | Dez Eras — Ciclo 19</title>
   <style>:root { color-scheme: dark; font-family: Inter, ui-sans-serif, system-ui, sans-serif; background:#0b1415; color:#edf2df; }
 * { box-sizing:border-box; }
 html,body { margin:0; width:100%; height:100%; overflow:hidden; background:#0b1415; }
@@ -372,6 +372,88 @@ function makeEnemyBolt({from,target,speed=255}){
 }
 
 return {TACTICAL_ROLES,tacticalRole,guardingAt,canDamageTactical,rangedCanShoot,enemyBoltStep,makeEnemyBolt};
+})();
+
+// --- src/systems/VisualStyleSystem.js ---
+const {VISUAL_STYLES,PIXEL_SUFFIX,normaliseVisualStyle,visualTexture,previewTextureKeys,preparePixelPreviewTextures,pixelEffectSupported,applyVisualCameraStyle} = (() => {
+/** Ciclo 19: laboratório isolado de linguagem visual do Cretáceo.
+ * O jogo comercial não depende do filtro nem do desenho experimental.
+ * 'pixel' é uma aproximação gerada de assets existentes, não pixel art final.
+ */
+const VISUAL_STYLES=Object.freeze({
+  original:Object.freeze({name:'Vetorial original',pixelStep:0}),
+  pixel:Object.freeze({name:'Pixelização experimental',pixelStep:4})
+});
+const PIXEL_SUFFIX='__visual19pixel';
+
+function normaliseVisualStyle(value){
+  return value==='pixel'?'pixel':'original';
+}
+function visualTexture(baseKey,style='original'){
+  return normaliseVisualStyle(style)==='pixel'?`${baseKey}${PIXEL_SUFFIX}`:baseKey;
+}
+function previewTextureKeys(){
+  const keys=[];
+  const facings=['down','down-right','right','up-right','up','up-left','left','down-left'];
+  for(const facing of facings)for(let frame=0;frame<4;frame++)keys.push(`era-player-${facing}-${frame}`);
+  for(const species of ['compsognato','anquilossauro','pterossauro'])
+    for(const direction of ['left','right'])for(let frame=0;frame<4;frame++)
+      keys.push(`era-${species}-${direction}-${frame}`);
+  return keys;
+}
+
+/** Gera cada quadro uma única vez: downsample + upscale sem suavização.
+ * Evita atualizar texturas ao longo da partida (custos em WebGL).
+ */
+function preparePixelPreviewTextures(scene,doc=globalThis.document){
+  if(!scene?.textures||!doc?.createElement)return 0;
+  let created=0;
+  for(const key of previewTextureKeys()){
+    const output=visualTexture(key,'pixel');
+    if(!scene.textures.exists(key)||scene.textures.exists(output))continue;
+    const input=scene.textures.get(key).getSourceImage();
+    if(!input?.width||!input?.height)continue;
+    const width=input.width,height=input.height;
+    const tiny=doc.createElement('canvas');
+    tiny.width=Math.max(1,Math.ceil(width/4));
+    tiny.height=Math.max(1,Math.ceil(height/4));
+    const small=tiny.getContext('2d');
+    if(!small)continue;
+    small.imageSmoothingEnabled=false;
+    small.drawImage(input,0,0,tiny.width,tiny.height);
+    const texture=scene.textures.createCanvas(output,width,height);
+    if(!texture)continue;
+    const dest=texture.getContext();
+    dest.imageSmoothingEnabled=false;
+    dest.clearRect(0,0,width,height);
+    dest.drawImage(tiny,0,0,width,height);
+    texture.refresh();
+    created++;
+  }
+  return created;
+}
+
+function pixelEffectSupported(scene){
+  return Boolean(scene?.game?.renderer?.gl && scene?.cameras?.main?.postFX?.addPixelate);
+}
+
+/** Estilo de câmera apenas durante o laboratório. HUD também recebe o filtro:
+ * uma das desvantagens que desejamos comparar visualmente.
+ */
+function applyVisualCameraStyle(scene,style){
+  const camera=scene.cameras?.main;
+  if(scene.visualPreviewFX && camera?.postFX?.remove){
+    camera.postFX.remove(scene.visualPreviewFX);
+    scene.visualPreviewFX=null;
+  }
+  if(normaliseVisualStyle(style)==='pixel'&&pixelEffectSupported(scene)){
+    scene.visualPreviewFX=camera.postFX.addPixelate(2.5);
+    return 'pixel-completo';
+  }
+  return normaliseVisualStyle(style)==='pixel'?'pixel-sprites':'original';
+}
+
+return {VISUAL_STYLES,PIXEL_SUFFIX,normaliseVisualStyle,visualTexture,previewTextureKeys,preparePixelPreviewTextures,pixelEffectSupported,applyVisualCameraStyle};
 })();
 
 // --- src/systems/UpgradeSystem.js ---
@@ -2691,6 +2773,7 @@ const {Player} = (() => {
 
 
 
+
 const FACING = ['right','down-right','down','down-left','left','up-left','up','up-right'];
 class Player {
   constructor(scene,x,y,era='cretaceo') {
@@ -2701,7 +2784,7 @@ class Player {
     this.sprite=scene.add.image(x,y,this.texture('down',0)).setOrigin(.5,.83).setDepth(y+300);
     this.sprite.setScale(.85);
   }
-  texture(facing,frame){return MODERN_SPECIES[this.era]?modernPlayerTexture(this.era,facing,frame):CIVILIZATION_SPECIES[this.era]?civilizationPlayerTexture(this.era,facing,frame):this.era==='pleistoceno'?pleistocenePlayerTexture(facing,frame):playerTexture(facing,frame);}
+  texture(facing,frame){return MODERN_SPECIES[this.era]?modernPlayerTexture(this.era,facing,frame):CIVILIZATION_SPECIES[this.era]?civilizationPlayerTexture(this.era,facing,frame):this.era==='pleistoceno'?pleistocenePlayerTexture(facing,frame):this.scene.visualLab&&this.scene.visualStyle==='pixel'&&this.scene.textures.exists(visualTexture(playerTexture(facing,frame),'pixel'))?visualTexture(playerTexture(facing,frame),'pixel'):playerTexture(facing,frame);}
   update(delta,direction,obstacles,map) {
     const dt=Math.min(delta,40)/1000;
     let dx=direction.x,dy=direction.y;
@@ -2734,6 +2817,7 @@ return {Player};
 
 // --- src/entities/Creature.js ---
 const {Creature} = (() => {
+
 
 
 
@@ -2780,7 +2864,7 @@ class Creature {
         .setStrokeStyle(2,color,.88).setDepth(this.y+320);
     }
   }
-  texture(flip,frame){return MODERN_SPECIES[this.era]?modernCreatureTexture(this.era,this.species,flip,frame):CIVILIZATION_SPECIES[this.era]?civilizationCreatureTexture(this.era,this.species,flip,frame):this.era==='pleistoceno'?pleistoceneCreatureTexture(this.species,flip,frame):creatureTexture(this.species,flip,frame);}
+  texture(flip,frame){return MODERN_SPECIES[this.era]?modernCreatureTexture(this.era,this.species,flip,frame):CIVILIZATION_SPECIES[this.era]?civilizationCreatureTexture(this.era,this.species,flip,frame):this.era==='pleistoceno'?pleistoceneCreatureTexture(this.species,flip,frame):this.scene.visualLab&&this.scene.visualStyle==='pixel'&&this.scene.textures.exists(visualTexture(creatureTexture(this.species,flip,frame),'pixel'))?visualTexture(creatureTexture(this.species,flip,frame),'pixel'):creatureTexture(this.species,flip,frame);}
   update(delta,target,nav,creatures) {
     if(!this.alive)return;
     const dt=Math.min(delta,40)/1000;
@@ -3572,16 +3656,21 @@ class MenuScene extends Phaser.Scene {
     this.add.text(w/2,h*.39,'E V O L U T I O N',{fontFamily:'Arial',fontSize:`${Math.min(23,Math.max(13,w*.023))}px`,fontStyle:'bold',color:'#c8dabc'}).setOrigin(.5);
     this.add.text(w/2,h*.49,'CAPÍTULOS I–X · DO CRETÁCEO À EXTINÇÃO',{fontFamily:'Arial',fontSize:'15px',fontStyle:'bold',color:'#e9c17f',letterSpacing:3}).setOrigin(.5);
     this.add.text(w/2,h*.57,'Atravesse dez eras, evolua as armas e vença o último guardião da Terra.',{fontFamily:'Arial',fontSize:'13px',color:'#b6c9b2',align:'center',wordWrap:{width:Math.min(520,w*.75)}}).setOrigin(.5);
-    const start=this.add.text(w/2,h*.72,'COMEÇAR EXPEDIÇÃO',{fontFamily:'Arial',fontSize:'18px',fontStyle:'bold',color:'#193329',backgroundColor:'#e6ce93',padding:{x:27,y:16}}).setOrigin(.5).setInteractive({useHandCursor:true});
+    const start=this.add.text(w/2,h*.66,'COMEÇAR EXPEDIÇÃO',{fontFamily:'Arial',fontSize:'18px',fontStyle:'bold',color:'#193329',backgroundColor:'#e6ce93',padding:{x:27,y:16}}).setOrigin(.5).setInteractive({useHandCursor:true});
     start.on('pointerover',()=>start.setStyle({backgroundColor:'#ffe1a4'}));
     start.on('pointerout',()=>start.setStyle({backgroundColor:'#e6ce93'}));
     start.on('pointerdown',()=>this.scene.start('GameScene'));
-    const pilot=this.add.text(w/2,h*.805,'EXPERIMENTAR GAMEPLAY 2.0  ·  CRETÁCEO',{fontFamily:'Arial',fontSize:`${Math.min(15,Math.max(11,w*.016))}px`,fontStyle:'bold',color:'#baf7d2',backgroundColor:'#1b4940',padding:{x:17,y:11}})
+    const pilot=this.add.text(w/2,h*.755,'EXPERIMENTAR GAMEPLAY 2.0  ·  CRETÁCEO',{fontFamily:'Arial',fontSize:`${Math.min(15,Math.max(11,w*.016))}px`,fontStyle:'bold',color:'#baf7d2',backgroundColor:'#1b4940',padding:{x:17,y:11}})
       .setOrigin(.5).setInteractive({useHandCursor:true});
     pilot.on('pointerover',()=>pilot.setStyle({backgroundColor:'#256659'}));
     pilot.on('pointerout',()=>pilot.setStyle({backgroundColor:'#1b4940'}));
     pilot.on('pointerdown',()=>this.scene.start('GameScene',{pilot:true,eraIndex:0}));
-    this.add.text(w/2,h*.91,'WASD / SETAS: MOVER  •  ESPAÇO: ESQUIVA  •  F: HABILIDADE NO PILOTO  •  Q/E: ARMAS  •  ESC: PAUSAR',{fontFamily:'Arial',fontSize:'12px',color:'#94b4a1'}).setOrigin(.5);
+    const visual=this.add.text(w/2,h*.85,'LABORATÓRIO VISUAL  ·  COMPARAR ESTILOS',{fontFamily:'Arial',fontSize:`${Math.min(15,Math.max(11,w*.016))}px`,fontStyle:'bold',color:'#ffe5a7',backgroundColor:'#374036',padding:{x:18,y:11}})
+      .setOrigin(.5).setInteractive({useHandCursor:true});
+    visual.on('pointerover',()=>visual.setStyle({backgroundColor:'#515d42'}));
+    visual.on('pointerout',()=>visual.setStyle({backgroundColor:'#374036'}));
+    visual.on('pointerdown',()=>this.scene.start('GameScene',{pilot:true,eraIndex:0,visualLab:true}));
+    this.add.text(w/2,h*.94,'WASD: MOVER  •  ESPAÇO: ESQUIVA  •  F: HABILIDADE  •  V: ESTILO NO LAB  •  Q/E: ARMAS  •  ESC: PAUSAR',{fontFamily:'Arial',fontSize:'12px',color:'#94b4a1'}).setOrigin(.5);
     this.scale.on('resize',()=>this.scene.restart());
   }
 }
@@ -3712,6 +3801,7 @@ const {GameScene} = (() => {
 
 
 
+
 class GameScene extends Phaser.Scene {
   constructor() { super('GameScene'); }
 
@@ -3723,7 +3813,10 @@ class GameScene extends Phaser.Scene {
     this.era=eraAt(this.eraIndex);
     this.carryProgress=data.progress||null;
     // O Gameplay 2.0 é um piloto opt-in exclusivo do Cretáceo.
+    this.visualLab=this.eraIndex===0&&Boolean(data.visualLab||params.get('laboratorioVisual')==='1');
+    this.visualStyle=this.visualLab?normaliseVisualStyle(data.visualStyle||params.get('estilo')):'original';
     this.pilot=this.eraIndex===0&&Boolean(data.pilot||params.get('testeCiclo18')==='1');
+    if(this.visualLab)this.pilot=true;
   }
 
   getDifficulty(){return difficultyForEra(this.kills,this.eraIndex);}
@@ -3731,6 +3824,7 @@ class GameScene extends Phaser.Scene {
   create() {
     this.cameras.main.setBackgroundColor('#'+this.era.theme.toString(16).padStart(6,'0'));
     createCharacterArt(this);
+    if(this.visualLab)preparePixelPreviewTextures(this);
     if(this.eraIndex===1){createPleistoceneArt(this);createIceAgeBossArt(this);}
     if(this.eraIndex>=2&&this.eraIndex<=4)createCivilizationArt(this,this.era.id);
     if(this.eraIndex>=5)createModernArt(this,this.era.id);
@@ -3807,6 +3901,13 @@ class GameScene extends Phaser.Scene {
     this.input.keyboard.on('keydown-SPACE',this.onDashKey);
     this.onSkillKey=event=>{if(!event.repeat && this.pilot)this.activateWeaponSkill();};
     this.input.keyboard.on('keydown-F',this.onSkillKey);
+    if(this.visualLab){
+      this.onVisualKey=event=>{
+        if(event.repeat||this.ended||this.upgrading||!this.scene.isActive())return;
+        this.setVisualPreview(this.visualStyle==='original'?'pixel':'original');
+      };
+      this.input.keyboard.on('keydown-V',this.onVisualKey);
+    }
 
     this.creatures=[];
     this.subEra=subEraForKills(0);
@@ -3853,6 +3954,7 @@ class GameScene extends Phaser.Scene {
     }
     this.createHud();
     this.createBossHud();
+    if(this.visualLab)this.setVisualPreview(this.visualStyle,false);
     if(this.pilot)this.applyPilotStage(this.subEra,false);
     this.showMessage(this.pilot?'GAMEPLAY 2.0 · Piloto do Cretáceo\nF: habilidade especial · ESPAÇO: esquiva':`${this.era.name} · ${this.era.subtitle}`);
     if(this.eraIndex>=1)this.cameras.main.fadeIn(900,17,39,50);
@@ -3871,6 +3973,8 @@ class GameScene extends Phaser.Scene {
       this.input.keyboard.off('keydown-ESC',this.onPauseKey);
       this.input.keyboard.off('keydown-SPACE',this.onDashKey);
       this.input.keyboard.off('keydown-F',this.onSkillKey);
+      if(this.onVisualKey)this.input.keyboard.off('keydown-V',this.onVisualKey);
+      if(this.visualPreviewFX)this.cameras.main.postFX?.remove(this.visualPreviewFX);
       this.clearPilotObjects();
       this.clearThreats();
       if(this.terrainCacheImage?.active)this.terrainCacheImage.destroy();
@@ -3907,6 +4011,18 @@ class GameScene extends Phaser.Scene {
       this.beginBossEncounter();
     }else this.spawnInitialCreatures();
     this.updateHud();
+  }
+
+  /** Alterna o filtro durante a mesma partida, preservando todos os estados de jogo. */
+  setVisualPreview(style,announce=true){
+    if(!this.visualLab)return false;
+    this.visualStyle=normaliseVisualStyle(style);
+    this.visualTechnique=applyVisualCameraStyle(this,this.visualStyle);
+    if(this.player?.sprite?.active)this.player.sprite.setTexture(this.player.texture(this.player.facing,this.player.frame));
+    for(const c of this.creatures||[])if(c.alive&&c.sprite?.active)c.sprite.setTexture(c.texture(c.toLeft,c.frame));
+    if(this.visualText?.active)this.visualText.setText(`LAB VISUAL · V: ${this.visualStyle==='pixel'?'PIXELIZAÇÃO':'ORIGINAL'} · F4: FPS`);
+    if(announce)this.showMessage(`LABORATÓRIO VISUAL · ${this.visualStyle==='pixel'?'PIXELIZAÇÃO EXPERIMENTAL':'ESTILO ORIGINAL'}\nV: comparar sem reiniciar a partida`);
+    return true;
   }
 
   getZoom(width){return Math.min(1.1,Math.max(.72,width/1200));}
@@ -3968,6 +4084,10 @@ class GameScene extends Phaser.Scene {
       this.subEraText=this.add.text(17,204,'SUB-ERA I · FLORESTA PRIMORDIAL',{fontFamily:'Arial',fontSize:'10px',fontStyle:'bold',color:'#d9d9b3'});
       this.skillText=this.add.text(17,223,'F · Habilidade especial',{fontFamily:'Arial',fontSize:'10px',color:'#a8ddd6'});
       h.add([this.subEraText,this.skillText]);
+      if(this.visualLab){
+        this.visualText=this.add.text(17,243,'LAB VISUAL · V: ALTERNAR ESTILO · F4: FPS',{fontFamily:'Arial',fontSize:'10px',fontStyle:'bold',color:'#f4d28c'});
+        h.add(this.visualText);
+      }
     }
     this.eraTrack=this.add.rectangle(17,this.pilot?261:215,352,5,0x314739).setOrigin(0);
     this.eraFill=this.add.rectangle(17,this.pilot?261:215,0,5,0xe2c17a).setOrigin(0);
@@ -4043,6 +4163,7 @@ class GameScene extends Phaser.Scene {
         `F: ${WEAPON_SKILLS[this.weapons.active].name} · PRONTO`);
       setChangedFontSize(this.subEraText,compact?9:10);
       setChangedFontSize(this.skillText,compact?9:10);
+      if(this.visualText)setChangedFontSize(this.visualText,compact?8:10);
     }
   }
   showMessage(message){

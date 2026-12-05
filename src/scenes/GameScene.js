@@ -41,6 +41,7 @@ import {setChangedText,setChangedColor,setChangedFontSize} from '../systems/HudC
 import { subEraForKills,shouldLaunchVolcanicWarning,volcanicWarningPoint,progressWithinSubEra } from '../systems/SubEraSystem.js';
 import { ActiveWeaponSkillState,WEAPON_SKILLS,closestTarget,radialAngles,inActiveRadius } from '../systems/ActiveWeaponSkillSystem.js';
 import { canDamageTactical,rangedCanShoot,makeEnemyBolt,enemyBoltStep } from '../systems/TacticalEnemySystem.js';
+import {normaliseVisualStyle,preparePixelPreviewTextures,applyVisualCameraStyle} from '../systems/VisualStyleSystem.js';
 
 export class GameScene extends Phaser.Scene {
   constructor() { super('GameScene'); }
@@ -53,7 +54,10 @@ export class GameScene extends Phaser.Scene {
     this.era=eraAt(this.eraIndex);
     this.carryProgress=data.progress||null;
     // O Gameplay 2.0 é um piloto opt-in exclusivo do Cretáceo.
+    this.visualLab=this.eraIndex===0&&Boolean(data.visualLab||params.get('laboratorioVisual')==='1');
+    this.visualStyle=this.visualLab?normaliseVisualStyle(data.visualStyle||params.get('estilo')):'original';
     this.pilot=this.eraIndex===0&&Boolean(data.pilot||params.get('testeCiclo18')==='1');
+    if(this.visualLab)this.pilot=true;
   }
 
   getDifficulty(){return difficultyForEra(this.kills,this.eraIndex);}
@@ -61,6 +65,7 @@ export class GameScene extends Phaser.Scene {
   create() {
     this.cameras.main.setBackgroundColor('#'+this.era.theme.toString(16).padStart(6,'0'));
     createCharacterArt(this);
+    if(this.visualLab)preparePixelPreviewTextures(this);
     if(this.eraIndex===1){createPleistoceneArt(this);createIceAgeBossArt(this);}
     if(this.eraIndex>=2&&this.eraIndex<=4)createCivilizationArt(this,this.era.id);
     if(this.eraIndex>=5)createModernArt(this,this.era.id);
@@ -137,6 +142,13 @@ export class GameScene extends Phaser.Scene {
     this.input.keyboard.on('keydown-SPACE',this.onDashKey);
     this.onSkillKey=event=>{if(!event.repeat && this.pilot)this.activateWeaponSkill();};
     this.input.keyboard.on('keydown-F',this.onSkillKey);
+    if(this.visualLab){
+      this.onVisualKey=event=>{
+        if(event.repeat||this.ended||this.upgrading||!this.scene.isActive())return;
+        this.setVisualPreview(this.visualStyle==='original'?'pixel':'original');
+      };
+      this.input.keyboard.on('keydown-V',this.onVisualKey);
+    }
 
     this.creatures=[];
     this.subEra=subEraForKills(0);
@@ -183,6 +195,7 @@ export class GameScene extends Phaser.Scene {
     }
     this.createHud();
     this.createBossHud();
+    if(this.visualLab)this.setVisualPreview(this.visualStyle,false);
     if(this.pilot)this.applyPilotStage(this.subEra,false);
     this.showMessage(this.pilot?'GAMEPLAY 2.0 · Piloto do Cretáceo\nF: habilidade especial · ESPAÇO: esquiva':`${this.era.name} · ${this.era.subtitle}`);
     if(this.eraIndex>=1)this.cameras.main.fadeIn(900,17,39,50);
@@ -201,6 +214,8 @@ export class GameScene extends Phaser.Scene {
       this.input.keyboard.off('keydown-ESC',this.onPauseKey);
       this.input.keyboard.off('keydown-SPACE',this.onDashKey);
       this.input.keyboard.off('keydown-F',this.onSkillKey);
+      if(this.onVisualKey)this.input.keyboard.off('keydown-V',this.onVisualKey);
+      if(this.visualPreviewFX)this.cameras.main.postFX?.remove(this.visualPreviewFX);
       this.clearPilotObjects();
       this.clearThreats();
       if(this.terrainCacheImage?.active)this.terrainCacheImage.destroy();
@@ -237,6 +252,18 @@ export class GameScene extends Phaser.Scene {
       this.beginBossEncounter();
     }else this.spawnInitialCreatures();
     this.updateHud();
+  }
+
+  /** Alterna o filtro durante a mesma partida, preservando todos os estados de jogo. */
+  setVisualPreview(style,announce=true){
+    if(!this.visualLab)return false;
+    this.visualStyle=normaliseVisualStyle(style);
+    this.visualTechnique=applyVisualCameraStyle(this,this.visualStyle);
+    if(this.player?.sprite?.active)this.player.sprite.setTexture(this.player.texture(this.player.facing,this.player.frame));
+    for(const c of this.creatures||[])if(c.alive&&c.sprite?.active)c.sprite.setTexture(c.texture(c.toLeft,c.frame));
+    if(this.visualText?.active)this.visualText.setText(`LAB VISUAL · V: ${this.visualStyle==='pixel'?'PIXELIZAÇÃO':'ORIGINAL'} · F4: FPS`);
+    if(announce)this.showMessage(`LABORATÓRIO VISUAL · ${this.visualStyle==='pixel'?'PIXELIZAÇÃO EXPERIMENTAL':'ESTILO ORIGINAL'}\nV: comparar sem reiniciar a partida`);
+    return true;
   }
 
   getZoom(width){return Math.min(1.1,Math.max(.72,width/1200));}
@@ -298,6 +325,10 @@ export class GameScene extends Phaser.Scene {
       this.subEraText=this.add.text(17,204,'SUB-ERA I · FLORESTA PRIMORDIAL',{fontFamily:'Arial',fontSize:'10px',fontStyle:'bold',color:'#d9d9b3'});
       this.skillText=this.add.text(17,223,'F · Habilidade especial',{fontFamily:'Arial',fontSize:'10px',color:'#a8ddd6'});
       h.add([this.subEraText,this.skillText]);
+      if(this.visualLab){
+        this.visualText=this.add.text(17,243,'LAB VISUAL · V: ALTERNAR ESTILO · F4: FPS',{fontFamily:'Arial',fontSize:'10px',fontStyle:'bold',color:'#f4d28c'});
+        h.add(this.visualText);
+      }
     }
     this.eraTrack=this.add.rectangle(17,this.pilot?261:215,352,5,0x314739).setOrigin(0);
     this.eraFill=this.add.rectangle(17,this.pilot?261:215,0,5,0xe2c17a).setOrigin(0);
@@ -373,6 +404,7 @@ export class GameScene extends Phaser.Scene {
         `F: ${WEAPON_SKILLS[this.weapons.active].name} · PRONTO`);
       setChangedFontSize(this.subEraText,compact?9:10);
       setChangedFontSize(this.skillText,compact?9:10);
+      if(this.visualText)setChangedFontSize(this.visualText,compact?8:10);
     }
   }
   showMessage(message){

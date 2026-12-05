@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { playerTexture } from '../art/CharacterArt.js';
+import {visualTexture} from '../systems/VisualStyleSystem.js';
 import { pleistocenePlayerTexture } from '../art/PleistoceneArt.js';
 import {civilizationPlayerTexture,CIVILIZATION_SPECIES} from '../art/CivilizationArt.js';
 import {modernPlayerTexture,MODERN_SPECIES} from '../art/ModernArt.js';
@@ -14,7 +15,7 @@ export class Player {
     this.sprite=scene.add.image(x,y,this.texture('down',0)).setOrigin(.5,.83).setDepth(y+300);
     this.sprite.setScale(.85);
   }
-  texture(facing,frame){return MODERN_SPECIES[this.era]?modernPlayerTexture(this.era,facing,frame):CIVILIZATION_SPECIES[this.era]?civilizationPlayerTexture(this.era,facing,frame):this.era==='pleistoceno'?pleistocenePlayerTexture(facing,frame):playerTexture(facing,frame);}
+  texture(facing,frame){return MODERN_SPECIES[this.era]?modernPlayerTexture(this.era,facing,frame):CIVILIZATION_SPECIES[this.era]?civilizationPlayerTexture(this.era,facing,frame):this.era==='pleistoceno'?pleistocenePlayerTexture(facing,frame):this.scene.visualLab&&this.scene.visualStyle==='pixel'&&this.scene.textures.exists(visualTexture(playerTexture(facing,frame),'pixel'))?visualTexture(playerTexture(facing,frame),'pixel'):playerTexture(facing,frame);}
   update(delta,direction,obstacles,map) {
     const dt=Math.min(delta,40)/1000;
     let dx=direction.x,dy=direction.y;

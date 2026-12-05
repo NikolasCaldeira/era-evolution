@@ -23,16 +23,21 @@ export class MenuScene extends Phaser.Scene {
     this.add.text(w/2,h*.39,'E V O L U T I O N',{fontFamily:'Arial',fontSize:`${Math.min(23,Math.max(13,w*.023))}px`,fontStyle:'bold',color:'#c8dabc'}).setOrigin(.5);
     this.add.text(w/2,h*.49,'CAPÍTULOS I–X · DO CRETÁCEO À EXTINÇÃO',{fontFamily:'Arial',fontSize:'15px',fontStyle:'bold',color:'#e9c17f',letterSpacing:3}).setOrigin(.5);
     this.add.text(w/2,h*.57,'Atravesse dez eras, evolua as armas e vença o último guardião da Terra.',{fontFamily:'Arial',fontSize:'13px',color:'#b6c9b2',align:'center',wordWrap:{width:Math.min(520,w*.75)}}).setOrigin(.5);
-    const start=this.add.text(w/2,h*.72,'COMEÇAR EXPEDIÇÃO',{fontFamily:'Arial',fontSize:'18px',fontStyle:'bold',color:'#193329',backgroundColor:'#e6ce93',padding:{x:27,y:16}}).setOrigin(.5).setInteractive({useHandCursor:true});
+    const start=this.add.text(w/2,h*.66,'COMEÇAR EXPEDIÇÃO',{fontFamily:'Arial',fontSize:'18px',fontStyle:'bold',color:'#193329',backgroundColor:'#e6ce93',padding:{x:27,y:16}}).setOrigin(.5).setInteractive({useHandCursor:true});
     start.on('pointerover',()=>start.setStyle({backgroundColor:'#ffe1a4'}));
     start.on('pointerout',()=>start.setStyle({backgroundColor:'#e6ce93'}));
     start.on('pointerdown',()=>this.scene.start('GameScene'));
-    const pilot=this.add.text(w/2,h*.805,'EXPERIMENTAR GAMEPLAY 2.0  ·  CRETÁCEO',{fontFamily:'Arial',fontSize:`${Math.min(15,Math.max(11,w*.016))}px`,fontStyle:'bold',color:'#baf7d2',backgroundColor:'#1b4940',padding:{x:17,y:11}})
+    const pilot=this.add.text(w/2,h*.755,'EXPERIMENTAR GAMEPLAY 2.0  ·  CRETÁCEO',{fontFamily:'Arial',fontSize:`${Math.min(15,Math.max(11,w*.016))}px`,fontStyle:'bold',color:'#baf7d2',backgroundColor:'#1b4940',padding:{x:17,y:11}})
       .setOrigin(.5).setInteractive({useHandCursor:true});
     pilot.on('pointerover',()=>pilot.setStyle({backgroundColor:'#256659'}));
     pilot.on('pointerout',()=>pilot.setStyle({backgroundColor:'#1b4940'}));
     pilot.on('pointerdown',()=>this.scene.start('GameScene',{pilot:true,eraIndex:0}));
-    this.add.text(w/2,h*.91,'WASD / SETAS: MOVER  •  ESPAÇO: ESQUIVA  •  F: HABILIDADE NO PILOTO  •  Q/E: ARMAS  •  ESC: PAUSAR',{fontFamily:'Arial',fontSize:'12px',color:'#94b4a1'}).setOrigin(.5);
+    const visual=this.add.text(w/2,h*.85,'LABORATÓRIO VISUAL  ·  COMPARAR ESTILOS',{fontFamily:'Arial',fontSize:`${Math.min(15,Math.max(11,w*.016))}px`,fontStyle:'bold',color:'#ffe5a7',backgroundColor:'#374036',padding:{x:18,y:11}})
+      .setOrigin(.5).setInteractive({useHandCursor:true});
+    visual.on('pointerover',()=>visual.setStyle({backgroundColor:'#515d42'}));
+    visual.on('pointerout',()=>visual.setStyle({backgroundColor:'#374036'}));
+    visual.on('pointerdown',()=>this.scene.start('GameScene',{pilot:true,eraIndex:0,visualLab:true}));
+    this.add.text(w/2,h*.94,'WASD: MOVER  •  ESPAÇO: ESQUIVA  •  F: HABILIDADE  •  V: ESTILO NO LAB  •  Q/E: ARMAS  •  ESC: PAUSAR',{fontFamily:'Arial',fontSize:'12px',color:'#94b4a1'}).setOrigin(.5);
     this.scale.on('resize',()=>this.scene.restart());
   }
 }

@@ -1,9 +1,12 @@
-# Publicação no GitHub Pages — Ciclo 18
+# GitHub Pages — Ciclo 19
 
-O workflow `.github/workflows/deploy.yml` publica a versão de produção a cada push em `main` após os testes e `vite build`.
+O projeto mantém `.github/workflows/deploy.yml` e o mesmo endereço público.
+O laboratório visual é **opt-in** e não substitui a campanha estável.
 
-URL: https://nikolascaldeira.github.io/era-evolution/
+URLs:
+- `https://nikolascaldeira.github.io/era-evolution/`
+- `https://nikolascaldeira.github.io/era-evolution/?laboratorioVisual=1`
+- `https://nikolascaldeira.github.io/era-evolution/?laboratorioVisual=1&estilo=pixel`
+- `https://nikolascaldeira.github.io/era-evolution/laboratorio-arte.html`
 
-O **Gameplay 2.0** é opt-in: clique no botão do menu ou abra `?testeCiclo18=1`. Para testar rapidamente as sub-eras use `&testeSubEra=2` ou `&testeSubEra=3`.
-
-Campanha principal permanece no modo estável. Não publicar recordes do piloto como pontuação oficial.
+Executar `npm test` e `npm run build` antes do deploy. Godot é um projeto de prova em `experiments/`, não é compilado nem publicado pelo pipeline web.

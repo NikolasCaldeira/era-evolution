@@ -1,4 +1,5 @@
 import { creatureTexture, creaturesList } from '../art/CharacterArt.js';
+import {visualTexture} from '../systems/VisualStyleSystem.js';
 import { behaviorForCreature } from '../systems/DifficultySystem.js';
 import { tacticalRole, guardingAt } from '../systems/TacticalEnemySystem.js';
 import { PLEISTOCENE_SPECIES,pleistoceneCreatureTexture } from '../art/PleistoceneArt.js';
@@ -44,7 +45,7 @@ export class Creature {
         .setStrokeStyle(2,color,.88).setDepth(this.y+320);
     }
   }
-  texture(flip,frame){return MODERN_SPECIES[this.era]?modernCreatureTexture(this.era,this.species,flip,frame):CIVILIZATION_SPECIES[this.era]?civilizationCreatureTexture(this.era,this.species,flip,frame):this.era==='pleistoceno'?pleistoceneCreatureTexture(this.species,flip,frame):creatureTexture(this.species,flip,frame);}
+  texture(flip,frame){return MODERN_SPECIES[this.era]?modernCreatureTexture(this.era,this.species,flip,frame):CIVILIZATION_SPECIES[this.era]?civilizationCreatureTexture(this.era,this.species,flip,frame):this.era==='pleistoceno'?pleistoceneCreatureTexture(this.species,flip,frame):this.scene.visualLab&&this.scene.visualStyle==='pixel'&&this.scene.textures.exists(visualTexture(creatureTexture(this.species,flip,frame),'pixel'))?visualTexture(creatureTexture(this.species,flip,frame),'pixel'):creatureTexture(this.species,flip,frame);}
   update(delta,target,nav,creatures) {
     if(!this.alive)return;
     const dt=Math.min(delta,40)/1000;
